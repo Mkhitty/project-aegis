@@ -2,6 +2,7 @@ export type TradeOutcome = "Win" | "Loss" | "Breakeven";
 
 export type Trade = {
   id: string;
+  sessionId?: string | null;
   pair: string;
   direction: "Buy" | "Sell";
   entry: number;
@@ -9,8 +10,9 @@ export type Trade = {
   takeProfit: number;
   risk: number;
   outcome: TradeOutcome;
-  notes?: string;
-  createdAt: string;
+  notes?: string;  beforeEntryPath?: string | null;
+  duringTradePath?: string | null;
+  afterExitPath?: string | null;  createdAt: string;
 };
 
 export type ParsedPrice = number | null;

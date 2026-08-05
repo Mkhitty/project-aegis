@@ -1,185 +1,279 @@
 "use client";
 
 import React from "react";
-import { loadFromStorage, saveToStorage } from "../utils/storage";
-
-type Session = {
-  pair: string;
-  bias: string;
-  confidence: number;
-  narrative: string;
-  checklist?: Record<string, boolean>;
-};
-
-type TradeOutcome = "Win" | "Loss" | "Breakeven";
-
-type Trade = {
-  id: string;
-  pair: string;
-  direction: "Buy" | "Sell";
-  entry: number;
-  stopLoss: number;
-  takeProfit: number;
-  risk: number;
-  outcome: TradeOutcome;
-  notes?: string;
-  createdAt: string;
-};
+import { usePathname, useRouter } from "next/navigation";
+import {
+  clearLegacyStorage,
+  fetchSessionsAndTrades,
+  hasLegacyStorage,
+  migrateLegacyData,
+  saveSession,
+  saveTrade,
+  updateTradeRecord,
+  deleteTradeRecord,
+  type Session,
+  type Trade,
+} from "../lib/supabaseService";
+import {
+  getAuthUser,
+  signOutUser,
+  upsertProfile,
+  type AuthUser,
+} from "../lib/supabaseAuth";
 
 type SessionContextType = {
+  user: AuthUser | null;
   session: Session | null;
-  setSession: (s: Session) => void;
-  updateSession: (s: Partial<Session>) => void;
+  sessions: Session[];
+  selectedSessionId: string | null;
+  setSession: (session: Session) => void;
+  updateSession: (updates: Partial<Session>) => void;
+  selectSession: (sessionId: string) => void;
   clear: () => void;
   trades: Trade[];
-  addTrade: (t: Omit<Trade, 'id' | 'createdAt'>) => void;
+  addTrade: (trade: Omit<Trade, "id" | "createdAt" | "updatedAt" | "sessionId">) => void;
   updateTrade: (trade: Trade) => void;
   deleteTrade: (tradeId: string) => void;
+  logout: () => Promise<void>;
+  loading: boolean;
+  error: string | null;
 };
 
 const SessionContext = React.createContext<SessionContextType | undefined>(undefined);
 
 const generateTradeId = () => crypto.randomUUID?.() ?? String(Date.now());
 
-const normalizeTrades = (raw: unknown): { trades: Trade[]; migrated: boolean } => {
-  if (!Array.isArray(raw)) return { trades: [], migrated: false };
-
-  const seenIds = new Set<string>();
-  let migrated = false;
-
-  const trades = raw.map((item) => {
-    const trade = item as Trade;
-    const rawId = trade.id;
-    let id = "";
-
-    if (typeof rawId === "string") {
-      id = rawId.trim();
-    } else if (rawId !== undefined && rawId !== null) {
-      id = String(rawId).trim();
-    }
-
-    if (!id) {
-      id = generateTradeId();
-      migrated = true;
-    }
-
-    if (typeof rawId !== "string" || id !== rawId) {
-      migrated = true;
-    }
-
-    while (seenIds.has(id)) {
-      id = generateTradeId();
-      migrated = true;
-    }
-
-    seenIds.add(id);
-    // Coerce numeric fields that may have been stored as strings (e.g. "0.5%" or "0.5")
-    const coerceNumber = (v: unknown) => {
-      if (typeof v === "number") return v;
-      if (typeof v === "string") {
-        const cleaned = v.replace("%", "").trim();
-        const parsed = Number(cleaned);
-        return Number.isFinite(parsed) ? parsed : 0;
-      }
-      return 0;
-    };
-
-    const normalizedTrade: Trade = {
-      ...trade,
-      id,
-      entry: coerceNumber((trade as any).entry),
-      stopLoss: coerceNumber((trade as any).stopLoss),
-      takeProfit: coerceNumber((trade as any).takeProfit),
-      risk: coerceNumber((trade as any).risk),
-      createdAt: typeof trade.createdAt === "string" ? trade.createdAt : new Date().toISOString(),
-    };
-
-    if (
-      typeof (trade as any).entry !== "number" ||
-      typeof (trade as any).stopLoss !== "number" ||
-      typeof (trade as any).takeProfit !== "number" ||
-      typeof (trade as any).risk !== "number"
-    ) {
-      migrated = true;
-    }
-
-    return normalizedTrade;
-  });
-
-  return { trades, migrated };
-};
+const PUBLIC_PATHS = ["/", "/login", "/signup"];
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
-  const [session, setSessionState] = React.useState<Session | null>(() => {
-    try {
-      return loadFromStorage<Session>("aegis.session");
-    } catch {
-      return null;
-    }
-  });
-  const [trades, setTrades] = React.useState<Trade[]>(() => {
-    try {
-      const stored = loadFromStorage<Trade[]>("aegis.trades") ?? [];
-      const { trades: normalizedTrades, migrated } = normalizeTrades(stored);
-      if (migrated) {
-        saveToStorage("aegis.trades", normalizedTrades);
-      }
-      return normalizedTrades;
-    } catch {
-      return [];
-    }
-  });
-  React.useEffect(() => {
-    if (session) saveToStorage("aegis.session", session);
-    else if (typeof window !== "undefined") localStorage.removeItem("aegis.session");
-  }, [session]);
+  const [user, setUser] = React.useState<AuthUser | null>(null);
+  const [session, setSessionState] = React.useState<Session | null>(null);
+  const [sessions, setSessions] = React.useState<Session[]>([]);
+  const [selectedSessionId, setSelectedSessionId] = React.useState<string | null>(null);
+  const [trades, setTrades] = React.useState<Trade[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+  const pathname = usePathname();
+  const router = useRouter();
 
   React.useEffect(() => {
-    try {
-      console.debug("[SessionContext] saving trades", { countBeforeSave: trades.length });
-      saveToStorage("aegis.trades", trades);
-      console.debug("[SessionContext] saved trades", { countAfterSave: trades.length });
-    } catch (e) {
-      console.error("[SessionContext] saveToStorage threw", e);
-    }
-  }, [trades]);
+    let isMounted = true;
 
-  const setSession = (s: Session) => setSessionState(s);
-  const updateSession = (s: Partial<Session>) =>
-    setSessionState((prev) => ({ ...(prev ?? {}), ...s } as Session));
-  const clear = () => setSessionState(null);
-
-  const addTrade = (t: Omit<Trade, 'id' | 'createdAt'>) => {
-    const trade: Trade = {
-      ...t,
-      id: crypto.randomUUID?.() ?? String(Date.now()),
-      createdAt: new Date().toISOString(),
-    };
-    setTrades((s) => {
+    const loadData = async () => {
       try {
-        console.debug("[SessionContext] addTrade before", { currentCount: s.length });
-        const next = [trade, ...s];
-        console.debug("[SessionContext] addTrade after", { nextCount: next.length });
-        return next;
-      } catch (e) {
-        console.error("[SessionContext] addTrade failed", e);
-        return s;
+        setLoading(true);
+        setError(null);
+
+        const authUser = await getAuthUser();
+        if (!isMounted) return;
+
+        setUser(authUser);
+
+        const isPublicPath = Boolean(pathname && PUBLIC_PATHS.includes(pathname));
+        const isAuthPage = pathname === "/login" || pathname === "/signup";
+
+        if (!authUser) {
+          if (!isPublicPath) {
+            router.push("/login");
+          }
+          return;
+        }
+
+        if (authUser && isAuthPage) {
+          router.push("/start-trading");
+        }
+
+        await upsertProfile(authUser);
+
+        if (hasLegacyStorage()) {
+          const migrated = await migrateLegacyData(authUser.id);
+          if (!isMounted) return;
+          setSessionState(migrated.session);
+          setTrades(migrated.trades);
+          clearLegacyStorage();
+          return;
+        }
+
+        const remoteData = await fetchSessionsAndTrades(authUser.id);
+        if (!isMounted) return;
+        setSessions(remoteData.sessions);
+        setTrades(remoteData.trades);
+        setSessionState(remoteData.sessions[0] ?? null);
+        setSelectedSessionId(remoteData.sessions[0]?.id ?? null);
+      } catch (cause) {
+        console.error("[SessionContext] load failed", cause);
+        if (!isMounted) return;
+        setError(cause instanceof Error ? cause.message : "Unable to load trading data.");
+      } finally {
+        if (isMounted) setLoading(false);
       }
-    });
+    };
+
+    loadData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [pathname, router]);
+
+  const logout = React.useCallback(async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      await signOutUser();
+      setUser(null);
+      setSessionState(null);
+      setTrades([]);
+      router.push("/login");
+    } catch (cause) {
+      console.error("[SessionContext] logout failed", cause);
+      setError(cause instanceof Error ? cause.message : "Unable to log out.");
+    } finally {
+      setLoading(false);
+    }
+  }, [router]);
+
+  const selectSession = (sessionId: string) => {
+    setSelectedSessionId(sessionId);
+    const selected = sessions.find((item) => item.id === sessionId) ?? null;
+    setSessionState(selected);
+  };
+
+  const setSession = (sessionPayload: Session) => {
+    if (!user) {
+      setError("Authentication required.");
+      return;
+    }
+
+    const next = { ...sessionPayload, userId: user.id };
+    setSessionState(next);
+    setError(null);
+
+    saveSession(next, user.id)
+      .then((saved) => {
+        setSessionState(saved);
+        setSessions((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
+        setSelectedSessionId(saved.id ?? null);
+      })
+      .catch((cause) => {
+        console.error("[SessionContext] saveSession failed", cause);
+        setError(cause instanceof Error ? cause.message : "Unable to save session.");
+      });
+  };
+
+  const updateSession = (updates: Partial<Session>) => {
+    if (!user) {
+      setError("Authentication required.");
+      return;
+    }
+
+    const nextSession = { ...(session ?? {}), ...updates, userId: user.id } as Session;
+    setSessionState(nextSession);
+    setError(null);
+
+    saveSession(nextSession, user.id)
+      .then((saved) => {
+        setSessionState(saved);
+        setSessions((current) => current.map((item) => (item.id === saved.id ? saved : item)));
+      })
+      .catch((cause) => {
+        console.error("[SessionContext] updateSession failed", cause);
+        setError(cause instanceof Error ? cause.message : "Unable to update session.");
+      });
+  };
+
+  const clear = () => {
+    setSessionState(null);
+    setError(null);
+  };
+
+  const addTrade = (tradePayload: Omit<Trade, "id" | "createdAt" | "updatedAt" | "sessionId">) => {
+    if (!user) {
+      setError("Authentication required.");
+      return;
+    }
+
+    const trade: Trade = {
+      id: generateTradeId(),
+      userId: user.id,
+      sessionId: session?.id ?? null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      ...tradePayload,
+    };
+
+    setTrades((current) => [trade, ...current]);
+    setError(null);
+
+    saveTrade(trade, user.id)
+      .then((saved) => {
+        setTrades((current) => current.map((item) => (item.id === saved.id ? saved : item)));
+      })
+      .catch((cause) => {
+        console.error("[SessionContext] saveTrade failed", cause);
+        setError(cause instanceof Error ? cause.message : "Unable to save trade.");
+      });
   };
 
   const updateTrade = (updatedTrade: Trade) => {
+    if (!user) {
+      setError("Authentication required.");
+      return;
+    }
+
     setTrades((currentTrades) =>
       currentTrades.map((trade) => (trade.id === updatedTrade.id ? updatedTrade : trade))
     );
+    setError(null);
+
+    updateTradeRecord(updatedTrade, user.id)
+      .then((saved) => {
+        setTrades((currentTrades) =>
+          currentTrades.map((trade) => (trade.id === saved.id ? saved : trade))
+        );
+      })
+      .catch((cause) => {
+        console.error("[SessionContext] updateTrade failed", cause);
+        setError(cause instanceof Error ? cause.message : "Unable to update trade.");
+      });
   };
 
   const deleteTrade = (tradeId: string) => {
+    if (!user) {
+      setError("Authentication required.");
+      return;
+    }
+
     setTrades((currentTrades) => currentTrades.filter((trade) => trade.id !== tradeId));
+    setError(null);
+
+    deleteTradeRecord(tradeId, user.id).catch((cause) => {
+      console.error("[SessionContext] deleteTrade failed", cause);
+      setError(cause instanceof Error ? cause.message : "Unable to delete trade.");
+    });
   };
 
   return (
-    <SessionContext.Provider value={{ session, setSession, updateSession, clear, trades, addTrade, updateTrade, deleteTrade }}>
+    <SessionContext.Provider
+      value={{
+        user,
+        session,
+        sessions,
+        selectedSessionId,
+        setSession,
+        updateSession,
+        selectSession,
+        clear,
+        trades,
+        addTrade,
+        updateTrade,
+        deleteTrade,
+        logout,
+        loading,
+        error,
+      }}
+    >
       {children}
     </SessionContext.Provider>
   );

@@ -1,0 +1,77 @@
+-- Supabase database schema for Project Aegis
+
+create extension if not exists "pgcrypto";
+
+create table if not exists profiles (
+  id uuid primary key,
+  email text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists trading_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references profiles(id) not null,
+  pair text not null,
+  bias text not null,
+  confidence integer not null,
+  narrative text not null,
+  checklist jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists trades (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references profiles(id) not null,
+  session_id uuid references trading_sessions(id) on delete set null,
+  pair text not null,
+  direction text not null,
+  entry numeric not null,
+  stop_loss numeric not null,
+  take_profit numeric not null,
+  risk numeric not null,
+  outcome text not null,
+  notes text,
+  before_entry_path text,
+  during_trade_path text,
+  after_exit_path text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_trades_user_id on trades(user_id);
+create index if not exists idx_trades_session_id on trades(session_id);
+create index if not exists idx_trades_created_at on trades(created_at desc);
+create index if not exists idx_trading_sessions_user_id on trading_sessions(user_id);
+create index if not exists idx_trading_sessions_updated_at on trading_sessions(updated_at desc);
+
+alter table trading_sessions enable row level security;
+create policy if not exists "Users can manage own sessions"
+  on trading_sessions
+  for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+alter table trades enable row level security;
+create policy if not exists "Users can manage own trades"
+  on trades
+  for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- Storage bucket policy for trade screenshots.
+-- Create the storage bucket named trade-screenshots in Supabase Storage before applying these policies.
+create policy if not exists "Users can manage their own screenshot objects"
+  on storage.objects
+  for all
+  using (
+    bucket_id = 'trade-screenshots' and
+    auth.role() = 'authenticated' and
+    auth.uid() = split_part(name, '/', 1)
+  )
+  with check (
+    bucket_id = 'trade-screenshots' and
+    auth.role() = 'authenticated' and
+    auth.uid() = split_part(name, '/', 1)
+  );

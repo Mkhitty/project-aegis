@@ -8,7 +8,6 @@ import { useSession } from "../../../context/SessionContext";
 import { useRouter } from "next/navigation";
 import { formatDate } from "../../../utils/date";
 import { formatRR } from "../../../utils/trade";
-import { formatDateTime } from "../../../utils/date";
 
 const formatTimeOnly = (value: string) => {
   const date = new Date(value);
@@ -18,7 +17,36 @@ const formatTimeOnly = (value: string) => {
 
 export default function SessionDashboard() {
   const router = useRouter();
-  const { session, trades } = useSession();
+  const { session, trades, loading, error } = useSession();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-white text-slate-950 antialiased">
+        <main className="mx-auto max-w-xl px-5 py-8">
+          <div className="rounded-2xl bg-white/90 p-5 shadow-md">
+            <Header title="Session Dashboard" subtitle="Loading session…" />
+            <p className="mt-4 text-sm text-slate-600">Loading your current trading session.</p>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-white text-slate-950 antialiased">
+        <main className="mx-auto max-w-xl px-5 py-8">
+          <div className="rounded-2xl bg-white/90 p-5 shadow-md">
+            <Header title="Session Dashboard" subtitle="Error" />
+            <p className="mt-4 text-sm text-rose-600">{error}</p>
+            <div className="mt-4">
+              <Button full onClick={() => router.push('/start-trading')}>Back to Setup</Button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   const totalTrades = trades.length;
   const wins = trades.filter((trade) => trade.outcome === "Win").length;

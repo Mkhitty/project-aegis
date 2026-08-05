@@ -12,6 +12,12 @@ import { useRouter } from "next/navigation";
 import { WATCHLIST } from "../../../constants/watchlist";
 const OUTCOME_OPTIONS = ["Win", "Loss", "Breakeven"] as const;
 
+type PageProps = {
+  searchParams: {
+    tradeId?: string;
+  };
+};
+
 type TradeOutcome = (typeof OUTCOME_OPTIONS)[number];
 
 type ParsedPrice = number | null;
@@ -46,10 +52,13 @@ const isTradeFormValid = (
   return Boolean(pair && entry !== null && stopLoss !== null && takeProfit !== null && rr !== null);
 };
 
-export default function NewTrade() {
+export default function NewTrade({ searchParams }: PageProps) {
   const { addTrade, updateTrade, trades } = useSession();
   const router = useRouter();
-  const [tradeId, setTradeId] = React.useState<string | undefined>(undefined);
+  const tradeId = React.useMemo(
+    () => searchParams.tradeId ?? undefined,
+    [searchParams]
+  );
 
   const [pair, setPair] = React.useState<string>(WATCHLIST[0].value);
   const [direction, setDirection] = React.useState<"Buy" | "Sell">("Buy");
@@ -59,77 +68,61 @@ export default function NewTrade() {
   const [risk, setRisk] = React.useState<number>(0.5);
   const [outcome, setOutcome] = React.useState<TradeOutcome>(OUTCOME_OPTIONS[0]);
   const [notes, setNotes] = React.useState<string>("");
-
-  const parsedEntry = React.useMemo(() => parsePrice(entry), [entry]);
-  const parsedStopLoss = React.useMemo(() => parsePrice(stopLoss), [stopLoss]);
-  const parsedTakeProfit = React.useMemo(() => parsePrice(takeProfit), [takeProfit]);
+  const [hasTouchedPair, setHasTouchedPair] = React.useState(false);
+  const [hasTouchedDirection, setHasTouchedDirection] = React.useState(false);
+  const [hasTouchedEntry, setHasTouchedEntry] = React.useState(false);
+  const [hasTouchedStopLoss, setHasTouchedStopLoss] = React.useState(false);
+  const [hasTouchedTakeProfit, setHasTouchedTakeProfit] = React.useState(false);
+  const [hasTouchedRisk, setHasTouchedRisk] = React.useState(false);
+  const [hasTouchedOutcome, setHasTouchedOutcome] = React.useState(false);
+  const [hasTouchedNotes, setHasTouchedNotes] = React.useState(false);
 
   const editingTrade = React.useMemo(
     () => (tradeId ? trades.find((trade) => trade.id === tradeId) ?? null : null),
     [tradeId, trades]
   );
 
-  React.useEffect(() => {
-    const search = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
-    setTradeId(search?.get("tradeId") ?? undefined);
-  }, []);
+  const effectivePair = editingTrade && !hasTouchedPair ? editingTrade.pair : pair;
+  const effectiveDirection = editingTrade && !hasTouchedDirection ? editingTrade.direction : direction;
+  const effectiveEntry = editingTrade && !hasTouchedEntry ? editingTrade.entry.toString() : entry;
+  const effectiveStopLoss = editingTrade && !hasTouchedStopLoss ? editingTrade.stopLoss.toString() : stopLoss;
+  const effectiveTakeProfit = editingTrade && !hasTouchedTakeProfit ? editingTrade.takeProfit.toString() : takeProfit;
+  const effectiveRisk = editingTrade && !hasTouchedRisk ? editingTrade.risk : risk;
+  const effectiveOutcome = editingTrade && !hasTouchedOutcome ? editingTrade.outcome : outcome;
+  const effectiveNotes = editingTrade && !hasTouchedNotes ? editingTrade.notes ?? "" : notes;
+
+  const parsedEffectiveEntry = React.useMemo(() => parsePrice(effectiveEntry), [effectiveEntry]);
+  const parsedEffectiveStopLoss = React.useMemo(() => parsePrice(effectiveStopLoss), [effectiveStopLoss]);
+  const parsedEffectiveTakeProfit = React.useMemo(() => parsePrice(effectiveTakeProfit), [effectiveTakeProfit]);
 
   const rr = React.useMemo(
-    () => calculateRiskReward(parsedEntry, parsedStopLoss, parsedTakeProfit, direction),
-    [parsedEntry, parsedStopLoss, parsedTakeProfit, direction]
+    () => calculateRiskReward(parsedEffectiveEntry, parsedEffectiveStopLoss, parsedEffectiveTakeProfit, effectiveDirection),
+    [parsedEffectiveEntry, parsedEffectiveStopLoss, parsedEffectiveTakeProfit, effectiveDirection]
   );
 
   const rrLabel = rr ? `1:${rr.toFixed(2)}` : "—";
 
   const isFormValid = React.useMemo(
-    () => isTradeFormValid(pair, parsedEntry, parsedStopLoss, parsedTakeProfit, rr),
-    [pair, parsedEntry, parsedStopLoss, parsedTakeProfit, rr]
+    () => isTradeFormValid(effectivePair, parsedEffectiveEntry, parsedEffectiveStopLoss, parsedEffectiveTakeProfit, rr),
+    [effectivePair, parsedEffectiveEntry, parsedEffectiveStopLoss, parsedEffectiveTakeProfit, rr]
   );
 
-  React.useEffect(() => {
-    if (!editingTrade) return;
-
-    setPair(editingTrade.pair);
-    setDirection(editingTrade.direction);
-    setEntry(editingTrade.entry.toString());
-    setStopLoss(editingTrade.stopLoss.toString());
-    setTakeProfit(editingTrade.takeProfit.toString());
-    // Coerce legacy/string risk values into a numeric percentage
-    try {
-      const rawRisk = editingTrade.risk as unknown;
-      let numericRisk = 0;
-      if (typeof rawRisk === "number") numericRisk = rawRisk;
-      else if (typeof rawRisk === "string") {
-        const cleaned = rawRisk.replace("%", "").trim();
-        const parsed = Number(cleaned);
-        numericRisk = Number.isFinite(parsed) ? parsed : 0;
-      }
-      setRisk(numericRisk);
-    } catch (e) {
-      // Fallback to 0 on unexpected values
-      console.warn("[NewTrade] failed to coerce editingTrade.risk", editingTrade.risk, e);
-      setRisk(0);
-    }
-    setOutcome(editingTrade.outcome);
-    setNotes(editingTrade.notes ?? "");
-  }, [editingTrade]);
-
   const save = React.useCallback(() => {
-    if (!isFormValid || parsedEntry === null || parsedStopLoss === null || parsedTakeProfit === null || rr === null) {
+    if (!isFormValid || parsedEffectiveEntry === null || parsedEffectiveStopLoss === null || parsedEffectiveTakeProfit === null || rr === null) {
       return;
     }
 
     if (editingTrade) {
       updateTrade({
         id: editingTrade.id,
-        pair,
-        direction,
-        entry: parsedEntry,
-        stopLoss: parsedStopLoss,
-        takeProfit: parsedTakeProfit,
-        risk,
-        outcome,
-        notes,
+        pair: effectivePair,
+        direction: effectiveDirection,
+        entry: parsedEffectiveEntry,
+        stopLoss: parsedEffectiveStopLoss,
+        takeProfit: parsedEffectiveTakeProfit,
+        risk: effectiveRisk,
+        outcome: effectiveOutcome,
+        notes: effectiveNotes,
         createdAt: editingTrade.createdAt,
       });
 
@@ -138,18 +131,18 @@ export default function NewTrade() {
     }
 
     addTrade({
-      pair,
-      direction,
-      entry: parsedEntry,
-      stopLoss: parsedStopLoss,
-      takeProfit: parsedTakeProfit,
-      risk,
-      outcome,
-      notes,
+      pair: effectivePair,
+      direction: effectiveDirection,
+      entry: parsedEffectiveEntry,
+      stopLoss: parsedEffectiveStopLoss,
+      takeProfit: parsedEffectiveTakeProfit,
+      risk: effectiveRisk,
+      outcome: effectiveOutcome,
+      notes: effectiveNotes,
     });
 
     router.push("/start-trading/continue");
-  }, [addTrade, direction, editingTrade, isFormValid, notes, outcome, pair, parsedEntry, parsedStopLoss, parsedTakeProfit, rr, risk, router, updateTrade]);
+  }, [addTrade, editingTrade, effectiveDirection, effectiveOutcome, effectivePair, effectiveNotes, effectiveRisk, isFormValid, parsedEffectiveEntry, parsedEffectiveStopLoss, parsedEffectiveTakeProfit, rr, router, updateTrade]);
 
   return (
     <div className="min-h-screen bg-white text-slate-950 antialiased">
@@ -158,7 +151,15 @@ export default function NewTrade() {
           <Header title="New Trade" subtitle="Record your next execution." />
 
           <div className="space-y-5 mt-4">
-            <Selector label="Pair" options={WATCHLIST} value={pair} onChange={setPair} />
+            <Selector
+              label="Pair"
+              options={WATCHLIST}
+              value={effectivePair}
+              onChange={(value) => {
+                setPair(value);
+                setHasTouchedPair(true);
+              }}
+            />
 
             <div>
               <label className="mb-2 block text-sm font-medium text-slate-600">Buy / Sell</label>
@@ -167,9 +168,12 @@ export default function NewTrade() {
                   <button
                     key={option}
                     type="button"
-                    onClick={() => setDirection(option)}
+                    onClick={() => {
+                      setDirection(option);
+                      setHasTouchedDirection(true);
+                    }}
                     className={`flex-1 rounded-full px-4 py-3 text-sm font-medium transition ${
-                      direction === option
+                      effectiveDirection === option
                         ? "bg-slate-950 text-white"
                         : "bg-slate-100 text-slate-700"
                     }`}
@@ -181,11 +185,48 @@ export default function NewTrade() {
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Input label="Entry Price" type="number" value={entry} onChange={setEntry} placeholder="e.g. 1.2345" />
-              <Input label="Stop Loss" type="number" value={stopLoss} onChange={setStopLoss} placeholder="e.g. 1.2320" />
-              <Input label="Take Profit" type="number" value={takeProfit} onChange={setTakeProfit} placeholder="e.g. 1.2400" />
+              <Input
+                label="Entry Price"
+                type="number"
+                value={effectiveEntry}
+                onChange={(value) => {
+                  setEntry(value);
+                  setHasTouchedEntry(true);
+                }}
+                placeholder="e.g. 1.2345"
+              />
+              <Input
+                label="Stop Loss"
+                type="number"
+                value={effectiveStopLoss}
+                onChange={(value) => {
+                  setStopLoss(value);
+                  setHasTouchedStopLoss(true);
+                }}
+                placeholder="e.g. 1.2320"
+              />
+              <Input
+                label="Take Profit"
+                type="number"
+                value={effectiveTakeProfit}
+                onChange={(value) => {
+                  setTakeProfit(value);
+                  setHasTouchedTakeProfit(true);
+                }}
+                placeholder="e.g. 1.2400"
+              />
               <div className="sm:col-span-2">
-                <Slider label="Risk %" value={risk} onChange={setRisk} min={0} max={2} step={0.01} />
+                <Slider
+                  label="Risk %"
+                  value={effectiveRisk}
+                  onChange={(value) => {
+                    setRisk(value);
+                    setHasTouchedRisk(true);
+                  }}
+                  min={0}
+                  max={2}
+                  step={0.01}
+                />
               </div>
             </div>
 
@@ -204,9 +245,12 @@ export default function NewTrade() {
                   <button
                     key={option}
                     type="button"
-                    onClick={() => setOutcome(option)}
+                    onClick={() => {
+                      setOutcome(option);
+                      setHasTouchedOutcome(true);
+                    }}
                     className={`rounded-2xl border px-4 py-3 text-sm font-medium transition ${
-                      outcome === option
+                      effectiveOutcome === option
                         ? "border-slate-950 bg-slate-950 text-white"
                         : "border-slate-200 bg-white text-slate-700"
                     }`}
@@ -217,7 +261,15 @@ export default function NewTrade() {
               </div>
             </div>
 
-            <TextArea label="Large Notes" value={notes} onChange={setNotes} placeholder="What are you seeing?" />
+            <TextArea
+              label="Large Notes"
+              value={effectiveNotes}
+              onChange={(value) => {
+                setNotes(value);
+                setHasTouchedNotes(true);
+              }}
+              placeholder="What are you seeing?"
+            />
 
             <div className="mt-4">
               <Button full onClick={save} disabled={!isFormValid}>

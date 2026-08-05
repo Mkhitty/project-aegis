@@ -32,3 +32,12 @@ export function loadFromStorage<T>(key: string): T | null {
     return null;
   }
 }
+
+export function removeFromStorage(key: string) {
+  if (!hasLocalStorage()) return;
+  try {
+    localStorage.removeItem(key);
+  } catch (e) {
+    console.warn("storage.remove error", e);
+  }
+}
