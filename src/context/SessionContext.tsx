@@ -66,6 +66,19 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const reportClientError = async (where: string, cause: unknown) => {
+    try {
+      const payload = { where, cause };
+      await fetch('/api/log/error', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      console.error('[SessionContext] reportClientError failed', err);
+    }
+  };
+
   React.useEffect(() => {
     let isMounted = true;
 
@@ -116,6 +129,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         console.error("[SessionContext] load failed", cause);
         if (!isMounted) return;
         setError(getErrorMessage(cause));
+        void reportClientError('SessionContext.loadData', cause);
       } finally {
         if (isMounted) setLoading(false);
       }
