@@ -47,14 +47,16 @@ create index if not exists idx_trading_sessions_user_id on trading_sessions(user
 create index if not exists idx_trading_sessions_updated_at on trading_sessions(updated_at desc);
 
 alter table trading_sessions enable row level security;
-create policy if not exists "Users can manage own sessions"
+drop policy if exists "Users can manage own sessions" on trading_sessions;
+create policy "Users can manage own sessions"
   on trading_sessions
   for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
 alter table trades enable row level security;
-create policy if not exists "Users can manage own trades"
+drop policy if exists "Users can manage own trades" on trades;
+create policy "Users can manage own trades"
   on trades
   for all
   using (auth.uid() = user_id)
@@ -62,7 +64,8 @@ create policy if not exists "Users can manage own trades"
 
 -- Storage bucket policy for trade screenshots.
 -- Create the storage bucket named trade-screenshots in Supabase Storage before applying these policies.
-create policy if not exists "Users can manage their own screenshot objects"
+drop policy if exists "Users can manage their own screenshot objects" on storage.objects;
+create policy "Users can manage their own screenshot objects"
   on storage.objects
   for all
   using (
