@@ -10,6 +10,7 @@ export async function getAuthSession(): Promise<SupabaseSession | null> {
   const supabase = getSupabaseClient();
   const { data, error } = await supabase.auth.getSession();
   if (error) {
+    console.error("[supabaseAuth] getAuthSession failed", error);
     throw error;
   }
   return data.session;
@@ -27,6 +28,7 @@ export async function signUpUser(email: string, password: string) {
   const supabase = getSupabaseClient();
   const { data, error } = await supabase.auth.signUp({ email, password });
   if (error) {
+    console.error("[supabaseAuth] signUpUser failed", { email, error });
     throw error;
   }
   return data;
@@ -36,6 +38,7 @@ export async function signInUser(email: string, password: string) {
   const supabase = getSupabaseClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
+    console.error("[supabaseAuth] signInUser failed", { email, error });
     throw error;
   }
   return data;
@@ -45,6 +48,7 @@ export async function signOutUser() {
   const supabase = getSupabaseClient();
   const { error } = await supabase.auth.signOut();
   if (error) {
+    console.error("[supabaseAuth] signOutUser failed", error);
     throw error;
   }
 }
@@ -62,6 +66,7 @@ export async function upsertProfile(user: AuthUser) {
   );
 
   if (response.error) {
+    console.error("[supabaseAuth] upsertProfile failed", { user, response });
     throw response.error;
   }
 }

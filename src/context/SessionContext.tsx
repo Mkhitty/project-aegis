@@ -56,8 +56,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
 
+  const getErrorMessage = (cause: unknown) => {
+    if (!cause) return "Unknown error";
+    if (cause instanceof Error) return cause.message;
+    try {
+      return typeof cause === "string" ? cause : JSON.stringify(cause);
+    } catch (_) {
+      return String(cause);
+    }
+  };
+
   React.useEffect(() => {
     let isMounted = true;
+
+    
 
     const loadData = async () => {
       try {
@@ -103,7 +115,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       } catch (cause) {
         console.error("[SessionContext] load failed", cause);
         if (!isMounted) return;
-        setError(cause instanceof Error ? cause.message : "Unable to load trading data.");
+        setError(getErrorMessage(cause));
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -128,7 +140,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       router.push("/login");
     } catch (cause) {
       console.error("[SessionContext] logout failed", cause);
-      setError(cause instanceof Error ? cause.message : "Unable to log out.");
+      setError(getErrorMessage(cause));
     } finally {
       setLoading(false);
     }
@@ -158,7 +170,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       })
       .catch((cause) => {
         console.error("[SessionContext] saveSession failed", cause);
-        setError(cause instanceof Error ? cause.message : "Unable to save session.");
+        setError(getErrorMessage(cause));
       });
   };
 
@@ -179,7 +191,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       })
       .catch((cause) => {
         console.error("[SessionContext] updateSession failed", cause);
-        setError(cause instanceof Error ? cause.message : "Unable to update session.");
+        setError(getErrorMessage(cause));
       });
   };
 
@@ -212,7 +224,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       })
       .catch((cause) => {
         console.error("[SessionContext] saveTrade failed", cause);
-        setError(cause instanceof Error ? cause.message : "Unable to save trade.");
+        setError(getErrorMessage(cause));
       });
   };
 
@@ -235,7 +247,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       })
       .catch((cause) => {
         console.error("[SessionContext] updateTrade failed", cause);
-        setError(cause instanceof Error ? cause.message : "Unable to update trade.");
+        setError(getErrorMessage(cause));
       });
   };
 
@@ -250,7 +262,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
     deleteTradeRecord(tradeId, user.id).catch((cause) => {
       console.error("[SessionContext] deleteTrade failed", cause);
-      setError(cause instanceof Error ? cause.message : "Unable to delete trade.");
+      setError(getErrorMessage(cause));
     });
   };
 

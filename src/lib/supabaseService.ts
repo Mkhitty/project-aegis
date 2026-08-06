@@ -145,6 +145,7 @@ export async function uploadTradeScreenshot(
   });
 
   if (error) {
+    console.error("[supabaseService] uploadTradeScreenshot failed", { error, path, bucket: SCREENSHOT_BUCKET });
     throw error;
   }
 
@@ -155,6 +156,7 @@ export async function deleteStoredScreenshot(path: string): Promise<void> {
   const supabase = getSupabaseClient();
   const { error } = await supabase.storage.from(SCREENSHOT_BUCKET).remove([path]);
   if (error) {
+    console.error("[supabaseService] deleteStoredScreenshot failed", { error, path, bucket: SCREENSHOT_BUCKET });
     throw error;
   }
 }
@@ -163,6 +165,7 @@ export async function getScreenshotUrl(path: string): Promise<string> {
   const supabase = getSupabaseClient();
   const { data, error } = await supabase.storage.from(SCREENSHOT_BUCKET).createSignedUrl(path, 60);
   if (error || !data?.signedUrl) {
+    console.error("[supabaseService] getScreenshotUrl failed", { error, data, path, bucket: SCREENSHOT_BUCKET });
     throw error ?? new Error("Unable to generate screenshot URL.");
   }
   return data.signedUrl;
@@ -215,6 +218,7 @@ export async function fetchSessionsAndTrades(userId: string): Promise<{ sessions
     .order("updated_at", { ascending: false });
 
   if (sessionResult.error) {
+    console.error("[supabaseService] fetchSessionsAndTrades session query failed", { userId, sessionResult });
     throw sessionResult.error;
   }
 
@@ -225,6 +229,7 @@ export async function fetchSessionsAndTrades(userId: string): Promise<{ sessions
     .order("created_at", { ascending: false });
 
   if (tradesResult.error) {
+    console.error("[supabaseService] fetchSessionsAndTrades trades query failed", { userId, tradesResult });
     throw tradesResult.error;
   }
 
@@ -254,6 +259,7 @@ export async function saveSession(session: Session, userId: string): Promise<Ses
     : await supabase.from("trading_sessions").insert(payload).select().single();
 
   if (response.error || !response.data) {
+    console.error("[supabaseService] saveSession failed", { payload, response });
     throw response.error ?? new Error("Failed to save session.");
   }
 
@@ -283,6 +289,7 @@ export async function saveTrade(trade: Trade, userId: string): Promise<Trade> {
   const response = await supabase.from("trades").insert(payload).select().single();
 
   if (response.error || !response.data) {
+    console.error("[supabaseService] saveTrade failed", { payload, response });
     throw response.error ?? new Error("Failed to save trade.");
   }
 
@@ -314,6 +321,7 @@ export async function updateTradeRecord(trade: Trade, userId: string): Promise<T
     .single();
 
   if (response.error || !response.data) {
+    console.error("[supabaseService] updateTradeRecord failed", { tradeId: trade.id, userId, payload, response });
     throw response.error ?? new Error("Failed to update trade.");
   }
 
@@ -331,6 +339,7 @@ export async function deleteTradeRecord(tradeId: string, userId: string): Promis
     .single();
 
   if (existing.error) {
+    console.error("[supabaseService] deleteTradeRecord fetching existing failed", { tradeId, userId, existing });
     throw existing.error;
   }
 
@@ -343,12 +352,14 @@ export async function deleteTradeRecord(tradeId: string, userId: string): Promis
   if (paths.length > 0) {
     const { error: removeError } = await supabase.storage.from(SCREENSHOT_BUCKET).remove(paths);
     if (removeError) {
+      console.error("[supabaseService] deleteTradeRecord remove screenshots failed", { removeError, paths });
       throw removeError;
     }
   }
 
   const response = await supabase.from("trades").delete().eq("id", tradeId).eq("user_id", userId);
   if (response.error) {
+    console.error("[supabaseService] deleteTradeRecord delete failed", { tradeId, userId, response });
     throw response.error;
   }
 }
