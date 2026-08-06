@@ -64,6 +64,7 @@ export async function upsertProfile(user: AuthUser) {
     },
     { onConflict: "id" }
   );
+  console.log("[supabaseAuth] upsertProfile: executed profiles upsert", { user, response });
 
   if (response.error) {
     console.error("[supabaseAuth] upsertProfile failed", { user, response });

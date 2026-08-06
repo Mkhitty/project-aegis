@@ -216,6 +216,8 @@ export async function fetchSessionsAndTrades(userId: string): Promise<{ sessions
     .select("*")
     .eq("user_id", userId)
     .order("updated_at", { ascending: false });
+  console.log("[supabaseService] fetchSessionsAndTrades: executed trading_sessions query", { userId });
+  console.log("[supabaseService] fetchSessionsAndTrades: sessionResult", { sessionResult });
 
   if (sessionResult.error) {
     console.error("[supabaseService] fetchSessionsAndTrades session query failed", { userId, sessionResult });
@@ -227,6 +229,8 @@ export async function fetchSessionsAndTrades(userId: string): Promise<{ sessions
     .select("*")
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
+  console.log("[supabaseService] fetchSessionsAndTrades: executed trades query", { userId });
+  console.log("[supabaseService] fetchSessionsAndTrades: tradesResult", { tradesResult });
 
   if (tradesResult.error) {
     console.error("[supabaseService] fetchSessionsAndTrades trades query failed", { userId, tradesResult });
@@ -257,6 +261,7 @@ export async function saveSession(session: Session, userId: string): Promise<Ses
         .select()
         .single()
     : await supabase.from("trading_sessions").insert(payload).select().single();
+  console.log("[supabaseService] saveSession: executed trading_sessions upsert/insert", { payload, response });
 
   if (response.error || !response.data) {
     console.error("[supabaseService] saveSession failed", { payload, response });
@@ -287,6 +292,7 @@ export async function saveTrade(trade: Trade, userId: string): Promise<Trade> {
   };
 
   const response = await supabase.from("trades").insert(payload).select().single();
+  console.log("[supabaseService] saveTrade: executed trades insert", { payload, response });
 
   if (response.error || !response.data) {
     console.error("[supabaseService] saveTrade failed", { payload, response });
@@ -319,6 +325,7 @@ export async function updateTradeRecord(trade: Trade, userId: string): Promise<T
     .eq("user_id", userId)
     .select()
     .single();
+  console.log("[supabaseService] updateTradeRecord: executed trades update", { tradeId: trade.id, userId, response });
 
   if (response.error || !response.data) {
     console.error("[supabaseService] updateTradeRecord failed", { tradeId: trade.id, userId, payload, response });
@@ -337,6 +344,7 @@ export async function deleteTradeRecord(tradeId: string, userId: string): Promis
     .eq("id", tradeId)
     .eq("user_id", userId)
     .single();
+  console.log("[supabaseService] deleteTradeRecord: fetched existing paths", { tradeId, userId, existing });
 
   if (existing.error) {
     console.error("[supabaseService] deleteTradeRecord fetching existing failed", { tradeId, userId, existing });
@@ -351,6 +359,7 @@ export async function deleteTradeRecord(tradeId: string, userId: string): Promis
 
   if (paths.length > 0) {
     const { error: removeError } = await supabase.storage.from(SCREENSHOT_BUCKET).remove(paths);
+    console.log("[supabaseService] deleteTradeRecord: remove screenshots result", { paths, removeError });
     if (removeError) {
       console.error("[supabaseService] deleteTradeRecord remove screenshots failed", { removeError, paths });
       throw removeError;
@@ -358,6 +367,7 @@ export async function deleteTradeRecord(tradeId: string, userId: string): Promis
   }
 
   const response = await supabase.from("trades").delete().eq("id", tradeId).eq("user_id", userId);
+  console.log("[supabaseService] deleteTradeRecord: executed trades delete", { tradeId, userId, response });
   if (response.error) {
     console.error("[supabaseService] deleteTradeRecord delete failed", { tradeId, userId, response });
     throw response.error;
@@ -400,7 +410,9 @@ export async function migrateLegacyData(userId: string): Promise<{ session: Sess
     }));
 
     const response = await supabase.from("trades").insert(payload);
+    console.log("[supabaseService] migrateLegacyData: inserted legacy trades", { payload, response });
     if (response.error) {
+      console.error("[supabaseService] migrateLegacyData: insert failed", { payload, response });
       throw response.error;
     }
   }

@@ -61,7 +61,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (cause instanceof Error) return cause.message;
     try {
       return typeof cause === "string" ? cause : JSON.stringify(cause);
-    } catch (_) {
+    } catch {
       return String(cause);
     }
   };
