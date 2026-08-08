@@ -211,26 +211,38 @@ export const normalizeLegacyTrades = (raw: unknown): Trade[] => {
 export async function fetchSessionsAndTrades(userId: string): Promise<{ sessions: Session[]; trades: Trade[] }> {
   const supabase = getSupabaseClient();
 
+  console.log("[Aegis] Loading trading sessions", { userId });
   const sessionResult = await supabase
     .from("trading_sessions")
     .select("*")
     .eq("user_id", userId)
     .order("updated_at", { ascending: false });
-  console.log("[supabaseService] fetchSessionsAndTrades: executed trading_sessions query", { userId });
-  console.log("[supabaseService] fetchSessionsAndTrades: sessionResult", { sessionResult });
+
+  const sessionRows = sessionResult.data ?? [];
+  console.log("[Aegis] Trading sessions result", {
+    data: sessionRows,
+    error: sessionResult.error,
+    count: sessionRows.length,
+  });
 
   if (sessionResult.error) {
     console.error("[supabaseService] fetchSessionsAndTrades session query failed", { userId, sessionResult });
     throw sessionResult.error;
   }
 
+  console.log("[Aegis] Loading trades", { userId });
   const tradesResult = await supabase
     .from("trades")
     .select("*")
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
-  console.log("[supabaseService] fetchSessionsAndTrades: executed trades query", { userId });
-  console.log("[supabaseService] fetchSessionsAndTrades: tradesResult", { tradesResult });
+
+  const tradeRows = tradesResult.data ?? [];
+  console.log("[Aegis] Trades result", {
+    data: tradeRows,
+    error: tradesResult.error,
+    count: tradeRows.length,
+  });
 
   if (tradesResult.error) {
     console.error("[supabaseService] fetchSessionsAndTrades trades query failed", { userId, tradesResult });
@@ -238,8 +250,8 @@ export async function fetchSessionsAndTrades(userId: string): Promise<{ sessions
   }
 
   return {
-    sessions: sessionResult.data?.map(mapSessionRow) ?? [],
-    trades: tradesResult.data?.map(mapTradeRow) ?? [],
+    sessions: sessionRows.map(mapSessionRow),
+    trades: tradeRows.map(mapTradeRow),
   };
 }
 

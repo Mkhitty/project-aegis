@@ -59,6 +59,21 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const getErrorMessage = (cause: unknown) => {
     if (!cause) return "Unknown error";
     if (cause instanceof Error) return cause.message;
+
+    if (typeof cause === "object" && cause !== null) {
+      const candidate = cause as {
+        message?: string;
+        details?: string;
+        hint?: string;
+        code?: string;
+      };
+      if (candidate.message) {
+        return [candidate.message, candidate.details, candidate.hint, candidate.code]
+          .filter(Boolean)
+          .join(" | ");
+      }
+    }
+
     try {
       return typeof cause === "string" ? cause : JSON.stringify(cause);
     } catch {
@@ -121,6 +136,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
         const remoteData = await fetchSessionsAndTrades(authUser.id);
         if (!isMounted) return;
+
+        console.log("[Aegis] Trading data loaded successfully", {
+          sessionsCount: remoteData.sessions.length,
+          tradesCount: remoteData.trades.length,
+        });
+
         setSessions(remoteData.sessions);
         setTrades(remoteData.trades);
         setSessionState(remoteData.sessions[0] ?? null);
