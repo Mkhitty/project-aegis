@@ -9,6 +9,30 @@ create table if not exists profiles (
   updated_at timestamptz not null default now()
 );
 
+alter table profiles enable row level security;
+
+-- Profile access policies for authenticated users.
+-- Users may select and update their own profile, and may insert a profile row for their own auth.uid().
+drop policy if exists "profiles_select" on profiles;
+create policy "profiles_select"
+  on profiles
+  for select
+  using (auth.uid() = id);
+
+drop policy if exists "profiles_update" on profiles;
+create policy "profiles_update"
+  on profiles
+  for update
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
+
+drop policy if exists "profiles_insert_own" on profiles;
+create policy "profiles_insert_own"
+  on profiles
+  for insert
+  to authenticated
+  with check (id = (select auth.uid()));
+
 create table if not exists trading_sessions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references profiles(id) not null,
